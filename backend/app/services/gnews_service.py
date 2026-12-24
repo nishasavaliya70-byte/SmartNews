@@ -1,8 +1,12 @@
+
 import logging
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any
 from datetime import datetime, timezone
+
 import httpx
+
 from app.core.config import settings
+
 
 logger = logging.getLogger(__name__)
 
@@ -13,22 +17,36 @@ class GNewsService:
 
     @staticmethod
     def is_configured() -> bool:
-        return bool(settings.GNEWS_API_KEY and settings.GNEWS_API_KEY != "your_gnews_api_key_here")
+        """Check whether a real GNews API key is configured."""
+        key = (settings.GNEWS_API_KEY or "").strip()
+
+        placeholders = {
+            "",
+            "your_gnews_api_key_here",
+            "your_actual_gnews_api_key",
+            "your_actual_key_here",
+            "your_api_key",
+            "api_key"
+        }
+
+        return key.lower() not in placeholders
 
     @classmethod
     async def fetch_top_headlines(
         cls,
         category: str = "general",
         lang: str = "en",
-        country: str = "us",
+        country: str = "in",
         max_results: int = 10,
         page: int = 1
     ) -> List[Dict[str, Any]]:
+
         if not cls.is_configured():
-            logger.warning("GNews API Key not configured or placeholder detected. Using fallback editorial wire.")
+            logger.warning(
+                "GNews API key is not configured. Using fallback articles."
+            )
             return cls._get_mock_fallback_articles(category)
 
-        # Map internal category names to GNews accepted categories
         category_map = {
             "all": "general",
             "technology": "technology",
@@ -39,7 +57,10 @@ class GNewsService:
             "entertainment": "entertainment",
             "politics": "nation"
         }
-        mapped_category = category_map.get(category.lower(), "general")
+
+        mapped_category = category_map.get(
+            category.lower(), "general"
+        )
 
         params = {
             "category": mapped_category,
@@ -51,28 +72,47 @@ class GNewsService:
         }
 
         try:
-            async with httpx.AsyncClient(timeout=12.0) as client:
-                response = await client.get(f"{GNEWS_BASE_URL}/top-headlines", params=params)
-                
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                response = await client.get(
+                    f"{GNEWS_BASE_URL}/top-headlines",
+                    params=params
+                )
+
                 if response.status_code == 401:
                     logger.error("GNews API key is invalid or unauthorized.")
                     return cls._get_mock_fallback_articles(category)
-                elif response.status_code == 429:
-                    logger.warning("GNews API rate limit reached. Returning cached/fallback articles.")
+
+                if response.status_code == 429:
+                    logger.warning("GNews API rate limit reached.")
                     return cls._get_mock_fallback_articles(category)
-                elif response.status_code != 200:
-                    logger.error(f"GNews API returned error: {response.status_code} - {response.text}")
+
+                if response.status_code != 200:
+                    logger.error(
+                        "GNews headlines failed: status=%s response=%s",
+                        response.status_code,
+                        response.text
+                    )
                     return cls._get_mock_fallback_articles(category)
 
                 data = response.json()
                 articles_raw = data.get("articles", [])
-                return [cls.normalize_article(item, category=category) for item in articles_raw]
+
+                logger.info(
+                    "GNews returned %s headline articles.",
+                    len(articles_raw)
+                )
+
+                return [
+                    cls.normalize_article(item, category=category)
+                    for item in articles_raw
+                ]
 
         except httpx.TimeoutException:
-            logger.error("GNews API request timed out. Using fallback data.")
+            logger.exception("GNews headlines request timed out.")
             return cls._get_mock_fallback_articles(category)
-        except Exception as e:
-            logger.error(f"Unexpected error communicating with GNews API: {e}")
+
+        except Exception:
+            logger.exception("Unexpected error fetching GNews headlines.")
             return cls._get_mock_fallback_articles(category)
 
     @classmethod
@@ -80,13 +120,22 @@ class GNewsService:
         cls,
         query: str,
         lang: str = "en",
-        country: str = "us",
+        country: str = "in",
         max_results: int = 10
     ) -> List[Dict[str, Any]]:
+        """Search articles using the GNews search endpoint."""
+
         if not cls.is_configured():
+            logger.error(
+                "GNews API key is not configured. "
+                "Cannot perform external news search."
+            )
+
             return [
-                a for a in cls._get_mock_fallback_articles("all")
-                if query.lower() in a["title"].lower() or query.lower() in a["description"].lower()
+                article
+                for article in cls._get_mock_fallback_articles("all")
+                if query.lower() in article["title"].lower()
+                or query.lower() in article["description"].lower()
             ]
 
         params = {
@@ -98,37 +147,84 @@ class GNewsService:
         }
 
         try:
-            async with httpx.AsyncClient(timeout=12.0) as client:
-                response = await client.get(f"{GNEWS_BASE_URL}/search", params=params)
-                if response.status_code == 200:
-                    data = response.json()
-                    articles_raw = data.get("articles", [])
-                    return [cls.normalize_article(item, category="general") for item in articles_raw]
-                else:
-                    logger.warning(f"GNews search returned status {response.status_code}")
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                response = await client.get(
+                    f"{GNEWS_BASE_URL}/search",
+                    params=params
+                )
+
+                if response.status_code != 200:
+                    logger.error(
+                        "GNews search failed: status=%s response=%s",
+                        response.status_code,
+                        response.text
+                    )
                     return []
-        except Exception as e:
-            logger.error(f"Error during GNews search: {e}")
+
+                data = response.json()
+                articles_raw = data.get("articles", [])
+
+                logger.info(
+                    "GNews returned %s articles for query: %s",
+                    len(articles_raw),
+                    query
+                )
+
+                return [
+                    cls.normalize_article(
+                        item,
+                        category="general"
+                    )
+                    for item in articles_raw
+                ]
+
+        except httpx.TimeoutException:
+            logger.exception("GNews search request timed out.")
+            return []
+
+        except Exception:
+            logger.exception("Error during GNews search.")
             return []
 
     @staticmethod
-    def normalize_article(raw: Dict[str, Any], category: str = "General") -> Dict[str, Any]:
+    def normalize_article(
+        raw: Dict[str, Any],
+        category: str = "General"
+    ) -> Dict[str, Any]:
+
         published_raw = raw.get("publishedAt")
+
         try:
             if published_raw:
-                published_at = datetime.fromisoformat(published_raw.replace("Z", "+00:00"))
+                published_at = datetime.fromisoformat(
+                    published_raw.replace("Z", "+00:00")
+                )
             else:
                 published_at = datetime.now(timezone.utc)
+
         except Exception:
             published_at = datetime.now(timezone.utc)
 
         source = raw.get("source", {})
-        source_name = source.get("name", "Unknown Source") if isinstance(source, dict) else "Unknown Source"
-        source_url = source.get("url") if isinstance(source, dict) else None
+
+        source_name = (
+            source.get("name", "Unknown Source")
+            if isinstance(source, dict)
+            else "Unknown Source"
+        )
+
+        source_url = (
+            source.get("url")
+            if isinstance(source, dict)
+            else None
+        )
 
         return {
             "title": raw.get("title", "Untitled Article"),
-            "description": raw.get("description") or "No description provided.",
+            "description": (
+                raw.get("description")
+                or "No description provided."
+            ),
             "content": raw.get("content"),
             "source_name": source_name,
             "source_url": source_url,
@@ -136,14 +232,18 @@ class GNewsService:
             "image_url": raw.get("image"),
             "published_at": published_at,
             "language": "en",
-            "country": "us",
+            "country": "in",
             "category_name": category.capitalize()
         }
 
     @staticmethod
-    def _get_mock_fallback_articles(category: str) -> List[Dict[str, Any]]:
-        """Provides verified fallback stories when API is in offline, rate-limited, or dev mode."""
+    def _get_mock_fallback_articles(
+        category: str
+    ) -> List[Dict[str, Any]]:
+        """Provides fallback articles when GNews is unavailable."""
+
         now = datetime.now(timezone.utc)
+
         all_samples = [
             {
                 "title": "Quantum Computing Consortium Demonstrates Fault-Tolerant Logical Qubits",
@@ -155,7 +255,7 @@ class GNewsService:
                 "image_url": "https://images.unsplash.com/photo-1635070041078-e363dbe005cb?auto=format&fit=crop&w=800&q=80",
                 "published_at": now,
                 "language": "en",
-                "country": "us",
+                "country": "in",
                 "category_name": "Technology"
             },
             {
@@ -168,7 +268,7 @@ class GNewsService:
                 "image_url": "https://images.unsplash.com/photo-1473341304170-971dccb5ac1e?auto=format&fit=crop&w=800&q=80",
                 "published_at": now,
                 "language": "en",
-                "country": "us",
+                "country": "in",
                 "category_name": "Business"
             },
             {
@@ -181,7 +281,7 @@ class GNewsService:
                 "image_url": "https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=800&q=80",
                 "published_at": now,
                 "language": "en",
-                "country": "us",
+                "country": "in",
                 "category_name": "Science"
             },
             {
@@ -194,11 +294,16 @@ class GNewsService:
                 "image_url": "https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=800&q=80",
                 "published_at": now,
                 "language": "en",
-                "country": "us",
+                "country": "in",
                 "category_name": "Health"
             }
         ]
 
         if category.lower() in ("all", "general"):
             return all_samples
-        return [s for s in all_samples if s["category_name"].lower() == category.lower()] or all_samples
+
+        return [
+            article
+            for article in all_samples
+            if article["category_name"].lower() == category.lower()
+        ] or all_samples

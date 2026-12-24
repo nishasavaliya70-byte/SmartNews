@@ -1,6 +1,6 @@
+
 package com.smartnewsai.presentation.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,9 +13,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.smartnewsai.core.theme.LightBorder
 import com.smartnewsai.core.theme.SecondaryBlue
 
 @Composable
@@ -33,19 +35,24 @@ fun SearchBarComponent(
             .height(52.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+
         TextField(
             value = query,
             onValueChange = onQueryChange,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight(),
+
             placeholder = {
                 Text(
                     text = placeholderText,
                     fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                        alpha = 0.7f
+                    )
                 )
             },
+
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Default.Search,
@@ -53,9 +60,14 @@ fun SearchBarComponent(
                     tint = SecondaryBlue
                 )
             },
+
             trailingIcon = {
                 if (query.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChange("") }) {
+                    IconButton(
+                        onClick = {
+                            onQueryChange("")
+                        }
+                    ) {
                         Icon(
                             imageVector = Icons.Default.Clear,
                             contentDescription = "Clear",
@@ -64,8 +76,22 @@ fun SearchBarComponent(
                     }
                 }
             },
+
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
+
+            keyboardOptions = KeyboardOptions(
+                imeAction = ImeAction.Search
+            ),
+
+            keyboardActions = KeyboardActions(
+                onSearch = {
+                    if (query.isNotBlank()) {
+                        onSearch()
+                    }
+                }
+            ),
+
             colors = TextFieldDefaults.colors(
                 focusedContainerColor = MaterialTheme.colorScheme.surface,
                 unfocusedContainerColor = MaterialTheme.colorScheme.surface,
@@ -77,6 +103,7 @@ fun SearchBarComponent(
 
         if (onFilterClick != null) {
             Spacer(modifier = Modifier.width(10.dp))
+
             Surface(
                 modifier = Modifier
                     .size(52.dp)
@@ -85,7 +112,9 @@ fun SearchBarComponent(
                 color = MaterialTheme.colorScheme.surface,
                 shadowElevation = 1.dp
             ) {
-                Box(contentAlignment = Alignment.Center) {
+                Box(
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(
                         imageVector = Icons.Default.Tune,
                         contentDescription = "Filter",

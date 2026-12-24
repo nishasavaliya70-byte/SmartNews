@@ -1,0 +1,14 @@
+.gradle/
+**/.gradle/
+.idea/
+**/.idea/
+**/build/
+local.properties
+**/local.properties
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.env.*
+!.env.example

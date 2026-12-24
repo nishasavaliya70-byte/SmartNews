@@ -1,7 +1,7 @@
+
 package com.smartnewsai.presentation.screens.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -19,8 +19,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.smartnewsai.core.theme.LightBackground
 import com.smartnewsai.core.theme.PrimaryNavy
 import com.smartnewsai.core.theme.SecondaryBlue
 import com.smartnewsai.presentation.components.*
@@ -37,12 +35,14 @@ fun HomeScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background
     ) { paddingValues ->
+
         LazyColumn(
             modifier = modifier
                 .fillMaxSize()
                 .padding(paddingValues),
             contentPadding = PaddingValues(bottom = 24.dp)
         ) {
+
             // 1. Header & Greeting
             item {
                 Row(
@@ -58,6 +58,7 @@ fun HomeScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+
                         Text(
                             text = uiState.userName,
                             style = MaterialTheme.typography.titleLarge.copy(
@@ -78,8 +79,7 @@ fun HomeScreen(
                                 Icon(
                                     imageVector = Icons.Default.Notifications,
                                     contentDescription = "Notifications",
-                                    tint = PrimaryNavy,
-                                    modifier = Modifier.size(20.dp)
+                                    tint = PrimaryNavy
                                 )
                             }
                         }
@@ -107,9 +107,15 @@ fun HomeScreen(
             item {
                 SearchBarComponent(
                     query = uiState.searchQuery,
-                    onQueryChange = { viewModel.onSearchQueryChanged(it) },
+                    onQueryChange = {
+                        viewModel.onSearchQueryChanged(it)
+                    },
+                    onSearch = {
+                        viewModel.searchNews()
+                    },
                     modifier = Modifier.padding(horizontal = 20.dp)
                 )
+
                 Spacer(modifier = Modifier.height(18.dp))
             }
 
@@ -118,15 +124,93 @@ fun HomeScreen(
                 CategoryChipsRow(
                     categories = uiState.categories,
                     selectedCategoryId = uiState.selectedCategoryId,
-                    onCategorySelected = { viewModel.onCategorySelected(it) }
+                    onCategorySelected = {
+                        viewModel.onCategorySelected(it)
+                    }
                 )
+
                 Spacer(modifier = Modifier.height(20.dp))
             }
 
-            // 4. Breaking News (Featured Story)
+            // 4. Search Results
+            if (uiState.hasSearched) {
+
+                item {
+                    Text(
+                        text = "Search Results",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        modifier = Modifier.padding(
+                            horizontal = 20.dp,
+                            vertical = 12.dp
+                        )
+                    )
+                }
+
+                if (uiState.isSearching) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                }
+
+                uiState.searchError?.let { error ->
+                    item {
+                        Text(
+                            text = error,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(20.dp)
+                        )
+                    }
+                }
+
+                if (
+                    !uiState.isSearching &&
+                    uiState.searchError == null &&
+                    uiState.searchResults.isEmpty()
+                ) {
+                    item {
+                        Text(
+                            text = "No news found. Try another keyword.",
+                            modifier = Modifier.padding(20.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                items(uiState.searchResults) { article ->
+                    Box(
+                        modifier = Modifier.padding(
+                            horizontal = 20.dp,
+                            vertical = 6.dp
+                        )
+                    ) {
+                        StandardNewsCard(
+                            article = article,
+                            onClick = {
+                                onArticleClick(article.id)
+                            },
+                            onBookmarkClick = {
+                                viewModel.toggleBookmark(article.id)
+                            }
+                        )
+                    }
+                }
+            }
+
+            // 5. Breaking News
             item {
                 uiState.featuredArticle?.let { article ->
-                    Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 20.dp)
+                    ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -138,23 +222,29 @@ fun HomeScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                             )
+
                             Text(
                                 text = "Live updates",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = SecondaryBlue
                             )
                         }
+
                         Spacer(modifier = Modifier.height(10.dp))
+
                         BreakingNewsCard(
                             article = article,
-                            onClick = { onArticleClick(article.id) }
+                            onClick = {
+                                onArticleClick(article.id)
+                            }
                         )
                     }
                 }
+
                 Spacer(modifier = Modifier.height(24.dp))
             }
 
-            // 5. AI Insights & NLP Summary Banner
+            // 6. AI Insights & NLP Summary Banner
             item {
                 Box(modifier = Modifier.padding(horizontal = 20.dp)) {
                     AiInsightCard(
@@ -165,52 +255,78 @@ fun HomeScreen(
                         onClick = onNavigateToAiAnalyzer
                     )
                 }
+
                 Spacer(modifier = Modifier.height(24.dp))
             }
 
-            // 6. "For You" Section
+            // 7. For You Section
             item {
-                Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 20.dp)
+                ) {
                     Text(
                         text = "For You (Personalized)",
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold
                         )
                     )
+
                     Spacer(modifier = Modifier.height(12.dp))
                 }
             }
 
             items(uiState.forYouArticles) { article ->
-                Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+                Box(
+                    modifier = Modifier.padding(
+                        horizontal = 20.dp,
+                        vertical = 6.dp
+                    )
+                ) {
                     StandardNewsCard(
                         article = article,
-                        onClick = { onArticleClick(article.id) },
-                        onBookmarkClick = { viewModel.toggleBookmark(article.id) }
+                        onClick = {
+                            onArticleClick(article.id)
+                        },
+                        onBookmarkClick = {
+                            viewModel.toggleBookmark(article.id)
+                        }
                     )
                 }
             }
 
-            // 7. Latest News
+            // 8. Latest News
             item {
                 Spacer(modifier = Modifier.height(16.dp))
-                Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+
+                Column(
+                    modifier = Modifier.padding(horizontal = 20.dp)
+                ) {
                     Text(
                         text = "Latest Wire Stories",
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold
                         )
                     )
+
                     Spacer(modifier = Modifier.height(12.dp))
                 }
             }
 
             items(uiState.latestArticles) { article ->
-                Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+                Box(
+                    modifier = Modifier.padding(
+                        horizontal = 20.dp,
+                        vertical = 6.dp
+                    )
+                ) {
                     StandardNewsCard(
                         article = article,
-                        onClick = { onArticleClick(article.id) },
-                        onBookmarkClick = { viewModel.toggleBookmark(article.id) }
+                        onClick = {
+                            onArticleClick(article.id)
+                        },
+                        onBookmarkClick = {
+                            viewModel.toggleBookmark(article.id)
+                        }
                     )
                 }
             }
